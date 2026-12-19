@@ -1,0 +1,10 @@
+[configuration]
+entry_symbol = "native_video_init"
+compatibility_minimum = "4.6"
+reloadable = false
+
+[libraries]
+; Windows — Media Foundation backend, cross-compiled with Zig's bundled
+; mingw. No "lib" prefix, matching the extension's own build output.
+windows.debug.x86_64 = "native_video.windows.debug.x86_64.dll"
+windows.release.x86_64 = "native_video.windows.release.x86_64.dll"

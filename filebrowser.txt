@@ -1,0 +1,297 @@
+VR VIDEO PLAYER 
+
+#### TODO
+
+1
+Add subtitle selection and adjustment controls. Provide a way to choose among matching subtitle files and adjust timing offset, size, and position. The player currently searches for a matching subtitle automatically, but offers no visible way to correct a mismatch or customize its appearance (subtitle loading, subtitle matching).
+
+2
+look at the native_video addon and discuss options for adding av1 if it is already native in the system/windows 
+
+Extra points:
+seperate but related: discuss the possibility of MV-HEVC (Multi-View High Efficiency Video Coding)
+
+3
+add (some already completed):
+Flat 2D plane
+Equirectangular:
+180° FOV
+360° FOV
+Fisheye projection:
+180° FOV
+190° FOV
+200° FOV with MKX lens correction
+220° FOV with VRCA lens correction 
+
+To play local files in the correct mode add the appropriate flag from the following list to the file name:
+For Stereo mode:
+_180
+_360
+_f180
+_f190
+_200
+_220
+_SBS
+_TB
+For Alpha passthrough:
+_alpha
+
+Extra points:
+Custom ° FOV  (user can enter 160 which changes fov to 160° FOV conceptually similar to ffmpeg v360_filter = v360=input=hequirect:output=hequirect:iv_fov={degrees}:ih_fov={degrees}:v_fov={degrees}:h_fov={degrees}..." but with meshes/shaders)
+
+wip
+# [requires physical device] Direct BLE packet validation must be completed with a Handy firmware-4 device; automated protocol encoding tests pass.
+# [done with limitation] Map source color to BT.709 or DCI-P3. OpenXR currently exposes no HMD gamut, so HMD automatic output falls back to BT.709.
+# [deferred after Handy REST] Direct BLE/Wi-Fi peripheral control should build on the selected GDBLE extension and documented device protocol.
+# [experimental] Depth sidecars give limited lean parallax, not full 6DoF.
+# [optional] Spatial stereo pans ordinary stereo from virtual speakers; it does not decode ambisonics or object audio.
+
+Optional playback settings:
+- Spatial stereo (virtual speakers, OFF by default): plays the left and right channels from
+  two virtual speakers anchored to the screen's recentered orientation.
+  Turning your head changes the stereo image. This uses Godot's positional
+  panning, not HRTF, and adds some audio buffering. Subtitle narration still
+  mutes the original soundtrack.
+- Depth sidecars (experimental, AUTO by default, like _alpha): opening a
+  local video automatically loads an adjacent MP4 named
+  <video stem>_depth.mp4 when one exists. Set it to OFF in VR Player
+  Settings to ignore depth companions. Pack two equal-width grayscale
+  views side by side (left source eye on the left, right source eye on the
+  right), with no alpha packing or padding. Align each map to its matching
+  color view's projection before eye swap or playback corrections. Match
+  the color video's timing and duration; omit audio. Lower resolution is
+  fine. Use SDR with white for near and black for far, using the same depth
+  scale for both eyes. The shader displaces the dome separately for each
+  eye, between approximately 2 and 5 meters. Look for the effect by
+  leaning, not by rotating. Old single-view sidecars need to be replaced.
+  Depth edges can stretch; missing views aren't reconstructed. No companion
+  means normal playback.
+- For faster generation, depth.py uses Depth Anything V2 on each eye
+  independently and writes the same SBS format. Its verification warns
+  about decoded luma excursions, range tagging, chroma, size, and timing
+  mismatches, but these findings do not make generation or verification fail.
+  Actual processing errors, such as a decoder or encoder failure, are still
+  reported as errors.
+- Generate sidecars with make_depth_sidecar.py. It uses FoundationStereo
+  (stereo disparity, not monocular depth). By default it uses TensorRT and
+  the local foundation_stereo_23-51-11.onnx model; --backend torch uses the
+  local model_best_bp2.pth checkpoint and requires a FoundationStereo source
+  checkout. For VR180 fisheye or
+  equirectangular sources, it matches overlapping rectilinear tiles and maps
+  their per-eye depth back to SBS. Example:
+
+  python make_depth_sidecar.py --stereo sbs --projection equirectangular "C:\Videos\clip_180_LR.mp4"
+
+  If TensorRT cannot build/load the ONNX engine, the PyTorch alternative is:
+
+  python make_depth_sidecar.py --backend torch --foundation-stereo-dir "C:\path\to\FoundationStereo" --stereo sbs --projection equirectangular "C:\Videos\clip_180_LR.mp4"
+
+  Use --projection fisheye for fisheye sources or --projection rectified for
+  already-rectified stereo frames. The default right-eye map is warped from
+  left-eye disparity to save inference time; --right-eye-mode infer estimates
+  it separately. The player maps the resulting relative disparity to its
+  2-5 m surface range; this is not calibrated metric depth. Tune the range
+  with --disparity-far/--disparity-near. FoundationStereo is licensed for
+  non-commercial research use by its upstream authors; consult its license
+  for the applicable terms.
+
+#####################
+
+The player opens the offline C:\wamp64\www\videodb.json catalog at startup,
+falling back to local folders if the catalog is unavailable. WAMP is only
+requested when selected manually or explicitly requested at launch. The VR browser shows a
+three-column cover grid, metadata, multipart selections, and plays a low-rate
+preview clip when the WAMP record provides one. Local filesystem browsing uses
+the same grid and automatically loads sidecar JPG/PNG/WebP covers. Localhost
+media URLs are mapped to C:\wamp64\www for direct native 8K/HEVC decoding.
+
+headset/OpenXR runtime applies the measured IPD (we need to add an override). At the default 2 m viewing
+distance the panel occupies approximately 90 degrees horizontally.
+
+Filename search
+  Keyboard F: open filename search; type to filter and press Enter/Escape to finish
+  Backspace deletes; filtered entries remain on screen after finishing
+  VR left A/X: open or finish search while the menu is open
+  A QWERTY keyboard panel appears below the library
+  Either thumbstick: move the highlighted key
+  Either trigger: press the highlighted key
+  Left grip: delete the last character
+  Keys include Space, Back, Clear, and Done
+
+The WAMP catalog indexes C:\wamp64\www\videodb.json metadata, including scene
+titles, multipart filenames, genres/tags, performers, studio, director, year,
+scripted state, and subtitles. Local browsing indexes adjacent NFO metadata.
+
+Controller controls 
+  Right A/X button: show/hide the panel
+  Menu button while the panel is open: switch between the video library and web browser
+  Press the same menu button again to return to the video library
+  Left thumbstick click in the panel: open/close Settings
+  Settings: thumbsticks select/change, trigger confirms, mouse clicks are supported
+  Left A/X while the browser is open: open or finish address entry
+  While entering an address: thumbstick selects a keyboard key and trigger presses it
+  The browser toolbar also supports mouse entry, Go, and Home
+  Trigger: select/open the highlighted item
+  Thumbstick up/down: browse files (when the menu is open)
+  Right thumbstick up/down: browse by a full menu page
+  Thumbstick left: parent directory (when the menu is open)
+  Thumbstick right: open selected directory/file
+  Thumbstick left/right: seek ten seconds (while playing)
+  Thumbstick click: play/pause
+  Thumbstick click while the library is open: toggle subtitles
+  Left B/Y while the library is open: toggle experimental subtitle narration
+  Right thumbstick up/down while playing: zoom in/out
+  Left thumbstick up/down while playing: volume
+  Hold right grip + left thumbstick up/down: vertical height/horizon offset
+  Hold right grip + left thumbstick left/right: horizontal image shift
+  Left A/X: decrease convergence
+  Left B/Y: increase convergence
+  Right A/X: menu
+  Right B/Y: cycle mono, SBS, and over-under stereo
+  Hold right grip/squeeze and rotate controller: drag video/dome orientation
+  Left grip/squeeze: reset orientation (per-video zoom/shift are kept)
+
+Per-video records (user://vr_player_videos.json =
+C:\Users\sin2pi\AppData\Roaming\Godot\app_userdata\SimpleVRPlayer\vr_player_videos.json)
+  Records are keyed by lowercase file name, so the same file played from a
+  local folder, the WAMP catalog, or the offline videodb shares one record.
+  While a video plays, picture changes are saved for that video only:
+  projection, stereo layout, zoom, horizontal/vertical shift, convergence,
+  per-eye offsets, eye swap, brightness, contrast, saturation, sharpness.
+  Only values that differ from filename detection/global settings are stored.
+  Changes made with no video playing remain the global defaults (vr_player.ini).
+  Settings > "Reset this video's overrides" clears overrides, keeping markers/resume.
+  Resume: the position is saved every 10 s, on pause, and on stop/exit. It is
+  restored automatically when above 15 s and more than 60 s before the end.
+  Finishing a video clears it. Library cards show "RESUME mm:ss".
+  Old vr_player_markers.json timestamps migrate automatically (the old file is
+  renamed to vr_player_markers.json.migrated).
+  Record format (hand edits are supported; x/y/convergence/eye values are degrees
+  of a 180-degree image, br/cont/sat/sharp are percentages):
+    "example.mp4": {
+      "path": "C:/wamp64/www/VR3/VR3/example.mp4",
+      "screenType": "dome | sphere | fisheye (mkx/rf52/vrca aliases read as fisheye)",
+      "stereoMode": "off | sbs | tb",
+      "corrections": {"x": 1.8, "y": -0.9, "zoom": 1.1, "convergence": 0.36,
+        "br": -10, "cont": 10, "sat": 20, "sharp": 25,
+        "leftEye": {"x": 0.18, "y": 0}, "rightEye": {"x": 0, "y": 0}, "swapEyes": false},
+      "timeStamps": [{"ts": 15.0, "name": "Marker 1"}],
+      "resume": 754.2
+    }
+
+Playback scrubbing
+  The transport bar is hidden during playback and appears only when paused
+  Left stick left/right: seek 10 seconds
+  Right stick left/right while paused: seek 1 second
+  Previous/Next move between multipart entries, then neighboring library videos
+  Add marker creates a default Marker N; Name marker opens the virtual keyboard
+  for a custom label (type an existing label again to reuse it)
+  Repeated labels are allowed; each timestamp is kept in its part's video record
+  Label buttons show scene-wide counts (6 labels per page) and jump to the next matching marker
+  across multipart scenes, wrapping within that scene but never into another
+  scene; use Previous/Next marker to step through timestamps in the current part
+  Offline videodb.json only: Next video with this marker skips the current
+  scene and jumps to the first occurrence in the next matching scene in queue
+  order. It uses the last label you clicked, or the first label by default.
+  If there is no later match, playback stays put; the jump does not wrap.
+  Remove nearby deletes the closest timestamp; the HUD shows its label within 5 seconds
+  Restart: jump to 0:00 and clear the saved resume position
+  Desktop mouse: click transport controls on the paused HUD
+  Comma/Period: previous/next
+  The HUD shows filename, current time, and total duration
+
+Alpha-packed filenames automatically enable camera passthrough:
+  *_ALPHA.mp4: DeoVR fisheye corner-packed matte (40% scale, 0px padding)
+  *_ALPHA_BELOW.mp4: stereo color above and alpha matte below
+  *_ALPHA_RIGHT.mp4: stereo alpha matte to the right of the color image
+
+For a separate mask stream, name it exactly:
+  VideoName.mp4
+  VideoName_XALPHA.mp4
+
+The _XALPHA file is hidden from the library browser, muted, decoded separately,
+and continuously resynchronized to the main video on playback and seeking.
+Its RGB channels are summed in linear color space and multiplied by 2.0 by
+default. The multiplier, DeoVR pack scale, and pixel padding are saved settings.
+
+Normal filenames automatically return to opaque immersive-video mode.
+Color-space Auto recognizes BT.2020/REC.2020, DCI-P3/P3, BT.601/REC.601, and
+BT.709/REC.709/sRGB filename markers, falling back to BT.709/sRGB.
+
+Keyboard controls
+  Desktop preview shows one eye of SBS video across the camera view, independently of the menu panel.
+  M/Escape: menu
+  F2/I: open or close settings
+  Settings: Up/Down selects; Left/Right changes; Enter changes
+  B: switch between the video library and web browser
+  Mouse: move, click, and scroll the web page in browser mode
+  Click the browser address bar, enter a URL, and press Enter
+  Up/Down/Page Up/Page Down/Enter/Backspace: library navigation
+  Space: pause/resume
+  Left/Right: seek ten seconds
+  Plus/Minus: volume
+  1/2/3: mono/SBS/over-under
+  A: cycle alpha-matte packing
+  K: cycle color space (Auto, BT.601, BT.709/sRGB, BT.2020, DCI-P3)
+  J: cycle output gamut (BT.709/HMD fallback, DCI-P3)
+  C/V: shared horizontal convergence adjustment
+  Ctrl+C/V: left-eye horizontal alignment
+  Shift+C/V: right-eye horizontal alignment
+  Alt+C/V: left-eye vertical alignment
+  Alt+Shift+C/V: right-eye vertical alignment
+  S: swap SBS eye order
+  T: reset shared convergence, eye offsets, and eye order
+  Z/X: zoom out/in
+  G/H: move the video horizon up/down
+  [ / ]: shift the image left/right
+  R: recenter orientation
+  Shift+R: reset this video's zoom and horizontal/vertical shift
+  L: cycle offline videodb.json library -> local folders -> localhost WAMP catalog
+  F: search filenames
+  U: toggle subtitles
+  P: toggle experimental subtitle narration
+  O: cycle the installed Phonon voices
+
+The Handy REST/HSSP integration
+  Configure and enable The Handy in Settings. API v3 is the default for
+  firmware 4 and requires both the device connection key and an X-Api-Key
+  from the Handy developer account; API v2 is selectable for firmware 3.
+  The connection key is entered using the on-screen keyboard or physical
+  keyboard and is masked in the UI. The v3 API key is masked separately. Both
+  are stored only in user://vr_player.ini, never in source or project files.
+  Godot has no OS keychain API here, so
+  protecting the Windows user profile protects this local setting.
+  Adjacent or central interactive .funscript/.json files are discovered for
+  local videos; WAMP HereSphere script URLs are used for remote catalog items.
+  Scripts are uploaded to Handy's temporary Hosting API, prepared over HSSP,
+  synchronized with the Handy server clock, and controlled with play, pause,
+  seek, next/previous, and stop.
+  The manual synchronization offset is adjustable in 25 ms steps in Settings.
+  GDBLE Settings rows scan for BLE devices, connect the discovered OHD/Handy
+  candidate, validate the firmware-4 RPC service/characteristics, synchronize
+  its local clock, and stream funscript points directly over BLE HSP. No REST
+  hosting endpoint or connection key is used once the BLE RPC channel is ready.
+
+External subtitle sidecars are detected beside the video and from the localhost
+catalog. Rubonnek's Subtitle Importer parses SRT/VTT/ASS/SSA and other supported
+formats once at load time. Text is synchronized to playback and shown on a
+head-locked panel below the center of the view, so it remains independent from
+the video/matte texture.
+
+Experimental subtitle narration uses Phonon on-device TTS. It is off at launch,
+loads the bundled local model only the first time P is pressed, speaks only the
+active subtitle cue, and fully mutes the movie audio while narration is enabled. Subtitle text and
+voice are independently toggleable, so narration continues while the visual
+panel is hidden. Pause, seek, stop, and video changes cancel narration immediately.
+
+H.264 and HEVC videos in MP4, MOV, or M4V containers use Windows Media
+Foundation through the Native Video extension. The player forces Godot's D3D12
+renderer so decoded NV12/P010 surfaces can be presented from the GPU without a
+CPU frame copy. Native-resolution 8K HEVC Main10, seeking, audio, and in-app
+volume control are handled by this single decoder.
+
+You can override paths when launching:
+  Godot ... -- --library "C:\path\to\videos"
+  Godot ... -- --video "C:\path\to\movie.mp4"
+  Godot ... -- --video "C:\path\to\movie.mp4"
+  Godot ... -- --web-item 0 --web-part 0  (explicitly load a WAMP catalog item)
